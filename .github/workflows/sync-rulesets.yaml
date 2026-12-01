@@ -1,0 +1,32 @@
+name: Sync Rulesets
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/rulesets/*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Apply rulesets
+        env:
+          GH_TOKEN: ${{ secrets.RULESET_ADMIN_TOKEN }}
+        run: |
+          for file in .github/rulesets/*.json; do
+            name=$(jq -r .name "$file")
+            id=$(gh api "repos/${{ github.repository }}/rulesets" --jq ".[] | select(.name==\"$name\") | .id")
+            if [ -n "$id" ]; then
+              gh api -X PUT "repos/${{ github.repository }}/rulesets/$id" --input "$file"
+            else
+              gh api -X POST "repos/${{ github.repository }}/rulesets" --input "$file"
+            fi
+          done
