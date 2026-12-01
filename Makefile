@@ -78,7 +78,7 @@ build-docker-linux:
 	docker run -v $(DIR):/app --entrypoint="/bin/sh" lagoon/lagoon-cli -c "cp /lagoon /app/builds/lagoon"
 
 build-docker-darwin:
-	docker build . -t lagoon/lagoon-cli-darwin --build-arg OS=darwin --build-arg ARCH=arm64
+	docker build . -t lagoon/lagoon-cli-darwin --build-arg TARGETOS=darwin --build-arg TARGETARCH=arm64
 	docker run -v $(DIR):/app --entrypoint="/bin/sh" lagoon/lagoon-cli-darwin -c "cp /lagoon /app/builds/lagoon"
 
 install-linux:
