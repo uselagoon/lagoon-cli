@@ -325,6 +325,9 @@ var invokeDefinedTask = &cobra.Command{
 The following are supported methods to use
 Direct:
  lagoon run invoke -p example -e main -N "advanced task name"
+
+With arguments (repeat --argument for each one):
+ lagoon run invoke -p example -e main -N "advanced task name" --argument NAME=VALUE --argument OTHER=VALUE
 `,
 	PreRunE: func(_ *cobra.Command, _ []string) error {
 		return validateTokenE(lagoonCLIConfig.Current)
@@ -338,7 +341,15 @@ Direct:
 		if err != nil {
 			return err
 		}
-		if err := requiredInputCheck("Project name", cmdProjectName, "Environment name", cmdProjectEnvironment, "Task command", invokedTaskName); err != nil {
+		argumentEntries, err := cmd.Flags().GetStringArray("argument")
+		if err != nil {
+			return err
+		}
+		if err := requiredInputCheck("Project name", cmdProjectName, "Environment name", cmdProjectEnvironment, "Task name", invokedTaskName); err != nil {
+			return err
+		}
+		taskArguments, err := parseTaskArguments(argumentEntries)
+		if err != nil {
 			return err
 		}
 
@@ -360,14 +371,26 @@ Direct:
 			return err
 		}
 
-		var taskId uint
+		var taskID uint
+		taskFound := false
 		for _, task := range environment.AdvancedTasks {
 			if invokedTaskName == task.Name {
-				taskId = uint(task.ID)
+				taskID = uint(task.ID)
+				taskFound = true
+				break
 			}
 		}
+		if !taskFound {
+			return fmt.Errorf("no task named %q on environment %q of project %q (see `lagoon list invokable-tasks`)", invokedTaskName, cmdProjectEnvironment, cmdProjectName)
+		}
 
-		taskResult, err := lagoon.InvokeAdvancedTaskDefinition(context.TODO(), environment.ID, taskId, lc)
+		var taskResult *schema.Task
+		if len(taskArguments) == 0 {
+			// without arguments, keep using machinery's mutation so the request is exactly as before
+			taskResult, err = lagoon.InvokeAdvancedTaskDefinition(context.TODO(), environment.ID, taskID, lc)
+		} else {
+			taskResult, err = invokeAdvancedTaskWithArguments(context.TODO(), lc, environment.ID, taskID, taskArguments)
+		}
 		if err != nil {
 			return err
 		}
@@ -384,6 +407,45 @@ Direct:
 		fmt.Fprintf(cmd.OutOrStdout(), "%s", r)
 		return nil
 	},
+}
+
+// invokeTaskWithArgumentsMutation invokes an advanced task with argument values. machinery's
+// InvokeAdvancedTaskDefinition can't send argumentValues yet, so the CLI sends this mutation itself;
+// it can move to machinery once machinery supports them.
+const invokeTaskWithArgumentsMutation = `mutation invokeRegisteredTask($environment: Int!, $advancedTaskDefinition: Int!, $argumentValues: [AdvancedTaskDefinitionArgumentValueInput]) {
+	invokeRegisteredTask(environment: $environment, advancedTaskDefinition: $advancedTaskDefinition, argumentValues: $argumentValues) {
+		id
+		name
+		status
+	}
+}`
+
+// invokeAdvancedTaskWithArguments invokes an advanced task definition on an environment, passing the
+// given argument values, and returns the task it created.
+func invokeAdvancedTaskWithArguments(ctx context.Context, lc *lclient.Client, environmentID, taskID uint, arguments []taskArgumentValue) (*schema.Task, error) {
+	rawResp, err := lc.ProcessRaw(ctx, invokeTaskWithArgumentsMutation, map[string]interface{}{
+		"environment":            environmentID,
+		"advancedTaskDefinition": taskID,
+		"argumentValues":         arguments,
+	})
+	if err != nil {
+		return nil, err
+	}
+	// ProcessRaw returns generic JSON; decode it into the same type machinery returns
+	data, err := json.Marshal(rawResp)
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Task *schema.Task `json:"invokeRegisteredTask"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Task == nil {
+		return nil, fmt.Errorf("unable to determine status of task")
+	}
+	return resp.Task, nil
 }
 
 var runCustomTask = &cobra.Command{
@@ -549,6 +611,7 @@ func init() {
 	uploadFilesToTask.Flags().IntP("id", "I", 0, "ID of the task")
 	uploadFilesToTask.Flags().StringSliceP("file", "F", []string{}, "File to upload (add multiple flags to upload multiple files)")
 	invokeDefinedTask.Flags().StringP("name", "N", "", "Name of the task that will be invoked")
+	invokeDefinedTask.Flags().StringArray("argument", []string{}, "Argument to pass to the task, as NAME=VALUE (repeat the flag for each argument)")
 	runCustomTask.Flags().StringP("name", "N", "Custom Task", "Name of the task that will show in the UI (default: Custom Task)")
 	runCustomTask.Flags().StringP("service", "S", "cli", "Name of the service (cli, nginx, other) that should run the task (default: cli)")
 	runCustomTask.Flags().StringP("command", "c", "", "The command to run in the task")

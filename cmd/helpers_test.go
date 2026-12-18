@@ -283,3 +283,110 @@ func Test_buildVarsToMap(t *testing.T) {
 		})
 	}
 }
+
+func Test_parseTaskArguments(t *testing.T) {
+	tests := []struct {
+		name    string
+		entries []string
+		want    []taskArgumentValue
+		wantErr string
+	}{
+		{
+			name:    "no arguments",
+			entries: []string{},
+			want:    []taskArgumentValue{},
+		},
+		{
+			name:    "nil arguments",
+			entries: nil,
+			want:    []taskArgumentValue{},
+		},
+		{
+			name:    "single argument",
+			entries: []string{"KEY1=VALUE1"},
+			want:    []taskArgumentValue{{Name: "KEY1", Value: "VALUE1"}},
+		},
+		{
+			name:    "several arguments keep their order",
+			entries: []string{"ZED=1", "ALPHA=2", "MIDDLE=3"},
+			want: []taskArgumentValue{
+				{Name: "ZED", Value: "1"},
+				{Name: "ALPHA", Value: "2"},
+				{Name: "MIDDLE", Value: "3"},
+			},
+		},
+		{
+			name:    "value containing equals signs",
+			entries: []string{"TOKEN=abc==", "QUERY=a=b=c"},
+			want: []taskArgumentValue{
+				{Name: "TOKEN", Value: "abc=="},
+				{Name: "QUERY", Value: "a=b=c"},
+			},
+		},
+		{
+			name:    "value containing commas",
+			entries: []string{"LIST=a,b,c"},
+			want:    []taskArgumentValue{{Name: "LIST", Value: "a,b,c"}},
+		},
+		{
+			name:    "empty value is allowed so the API can use the default",
+			entries: []string{"OPTIONAL="},
+			want:    []taskArgumentValue{{Name: "OPTIONAL", Value: ""}},
+		},
+		{
+			name:    "spaces around the name are trimmed, the value is kept as given",
+			entries: []string{" NAME = some value "},
+			want:    []taskArgumentValue{{Name: "NAME", Value: " some value "}},
+		},
+		{
+			name:    "missing equals sign",
+			entries: []string{"KEY1=VALUE1", "INVALID_ARGUMENT"},
+			wantErr: `malformed task argument "INVALID_ARGUMENT": expected NAME=VALUE`,
+		},
+		{
+			name:    "empty name",
+			entries: []string{"=value"},
+			wantErr: `malformed task argument "=value": expected NAME=VALUE`,
+		},
+		{
+			name:    "blank name",
+			entries: []string{"  =value"},
+			wantErr: `malformed task argument "  =value": expected NAME=VALUE`,
+		},
+		{
+			name:    "empty entry",
+			entries: []string{""},
+			wantErr: `malformed task argument "": expected NAME=VALUE`,
+		},
+		{
+			name:    "name given twice",
+			entries: []string{"KEY=1", "OTHER=2", "KEY=3"},
+			wantErr: `task argument "KEY" is given more than once`,
+		},
+		{
+			name:    "name given twice once trimmed",
+			entries: []string{"KEY=1", " KEY=2"},
+			wantErr: `task argument "KEY" is given more than once`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseTaskArguments(tt.entries)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("parseTaskArguments() error = %v, want %q", err, tt.wantErr)
+				}
+				if got != nil {
+					t.Errorf("parseTaskArguments() = %v, want nil on error", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseTaskArguments() unexpected error = %v", err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("parseTaskArguments() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
