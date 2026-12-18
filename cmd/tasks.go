@@ -328,6 +328,9 @@ Direct:
 
 With arguments (repeat --argument for each one):
  lagoon run invoke -p example -e main -N "advanced task name" --argument NAME=VALUE --argument OTHER=VALUE
+
+Argument values appear in your shell history and in --debug output, so avoid passing
+secrets this way.
 `,
 	PreRunE: func(_ *cobra.Command, _ []string) error {
 		return validateTokenE(lagoonCLIConfig.Current)
@@ -393,6 +396,11 @@ With arguments (repeat --argument for each one):
 		}
 		if err != nil {
 			return err
+		}
+		// machinery returns a zero-valued task (not an error) when the API responds with a null
+		// task, so guard both paths rather than reporting a bogus "success" with id 0.
+		if taskResult == nil || taskResult.ID == 0 {
+			return fmt.Errorf("unable to determine status of task")
 		}
 
 		resultData := output.Result{

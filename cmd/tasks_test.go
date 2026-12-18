@@ -17,6 +17,7 @@ import (
 	"github.com/golang-jwt/jwt"
 	"github.com/spf13/pflag"
 	"github.com/uselagoon/lagoon-cli/internal/config"
+	"github.com/uselagoon/lagoon-cli/pkg/app"
 )
 
 // graphqlRequest is one request the CLI sent to the fake Lagoon API.
@@ -72,6 +73,9 @@ func (f *fakeLagoonAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.Contains(req.Query, "environmentByName") && f.environmentError != "":
 		fmt.Fprintf(w, `{"data":{"environmentByName":null},"errors":[{"message":%q}]}`, f.environmentError)
 	case strings.Contains(req.Query, "environmentByName"):
+		// the environment lookup must carry the project ID returned by the project lookup above,
+		// so a test would catch the CLI threading the wrong project through to GetAdvancedTasksByEnvironment
+		assertJSONVariable(f.t, req, "project", fakeProjectID)
 		fmt.Fprintf(w, `{"data":{"environmentByName":{"id":%d,"advancedTasks":[`+
 			`{"id":3,"name":"clear cache","description":"another task"},`+
 			`{"id":%d,"name":%q,"description":"runs the migrations"}]}}}`,
@@ -156,6 +160,13 @@ func resetCLIState(t *testing.T) {
 	cmdProjectName = ""
 	cmdProjectEnvironment = ""
 	lagoonCLIConfig = config.Config{}
+	// initConfig leaves these set (to a since-deleted temp dir); restore their package defaults so a
+	// later test running rootCmd without --config-file can't be steered at a stale path.
+	configFilePath = ""
+	configName = ".lagoon"
+	configExtension = ".yml"
+	userPath = ""
+	cmdProject = app.LagoonProject{}
 	outputOptions.Error = ""
 	outputOptions.Debug = false
 	rootCmd.SetArgs(nil)
@@ -304,7 +315,7 @@ func TestInvokeTaskErrors(t *testing.T) {
 		{
 			name:           "malformed argument",
 			args:           []string{"-p", "example", "-e", "main", "-N", fakeTaskName, "--argument", "STEPS"},
-			wantErr:        `malformed task argument "STEPS": expected NAME=VALUE`,
+			wantErr:        `malformed --argument #1: expected NAME=VALUE`,
 			wantNoRequests: true,
 		},
 		{
@@ -356,6 +367,15 @@ func TestInvokeTaskErrors(t *testing.T) {
 		{
 			name:           "empty invoke response with arguments",
 			args:           []string{"-p", "example", "-e", "main", "-N", fakeTaskName, "--argument", "STEPS=5"},
+			invokeResponse: `{"data":{"invokeRegisteredTask":null}}`,
+			wantErr:        "unable to determine status of task",
+			wantInvoked:    true,
+		},
+		{
+			// without arguments machinery returns a zero-valued task and no error; the CLI must still
+			// report a problem rather than printing "success" with id 0
+			name:           "empty invoke response without arguments",
+			args:           []string{"-p", "example", "-e", "main", "-N", fakeTaskName},
 			invokeResponse: `{"data":{"invokeRegisteredTask":null}}`,
 			wantErr:        "unable to determine status of task",
 			wantInvoked:    true,

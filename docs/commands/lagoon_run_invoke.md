@@ -12,6 +12,9 @@ Direct:
 With arguments (repeat --argument for each one):
  lagoon run invoke -p example -e main -N "advanced task name" --argument NAME=VALUE --argument OTHER=VALUE
 
+Argument values appear in your shell history and in --debug output, so avoid passing
+secrets this way.
+
 
 ```
 lagoon run invoke [flags]

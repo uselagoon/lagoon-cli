@@ -329,7 +329,7 @@ func Test_parseTaskArguments(t *testing.T) {
 			want:    []taskArgumentValue{{Name: "LIST", Value: "a,b,c"}},
 		},
 		{
-			name:    "empty value is allowed so the API can use the default",
+			name:    "empty value is passed through verbatim (API does not substitute a default on invoke)",
 			entries: []string{"OPTIONAL="},
 			want:    []taskArgumentValue{{Name: "OPTIONAL", Value: ""}},
 		},
@@ -339,24 +339,29 @@ func Test_parseTaskArguments(t *testing.T) {
 			want:    []taskArgumentValue{{Name: "NAME", Value: " some value "}},
 		},
 		{
-			name:    "missing equals sign",
+			name:    "missing equals sign names the position, not the content",
 			entries: []string{"KEY1=VALUE1", "INVALID_ARGUMENT"},
-			wantErr: `malformed task argument "INVALID_ARGUMENT": expected NAME=VALUE`,
+			wantErr: `malformed --argument #2: expected NAME=VALUE`,
+		},
+		{
+			name:    "malformed entry holding a secret is not echoed",
+			entries: []string{"DB_PASSWORD:s3cret"},
+			wantErr: `malformed --argument #1: expected NAME=VALUE`,
 		},
 		{
 			name:    "empty name",
 			entries: []string{"=value"},
-			wantErr: `malformed task argument "=value": expected NAME=VALUE`,
+			wantErr: `malformed --argument #1: expected NAME=VALUE`,
 		},
 		{
 			name:    "blank name",
 			entries: []string{"  =value"},
-			wantErr: `malformed task argument "  =value": expected NAME=VALUE`,
+			wantErr: `malformed --argument #1: expected NAME=VALUE`,
 		},
 		{
 			name:    "empty entry",
 			entries: []string{""},
-			wantErr: `malformed task argument "": expected NAME=VALUE`,
+			wantErr: `malformed --argument #1: expected NAME=VALUE`,
 		},
 		{
 			name:    "name given twice",
