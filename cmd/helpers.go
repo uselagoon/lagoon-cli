@@ -85,6 +85,40 @@ func buildVarsToMap(slice []string) ([]schema.EnvKeyValueInput, error) {
 	return result, nil
 }
 
+// taskArgumentValue is one argument value passed to an advanced task when it is invoked.
+// It matches the Lagoon API's AdvancedTaskDefinitionArgumentValueInput.
+type taskArgumentValue struct {
+	Name  string `json:"advancedTaskDefinitionArgumentName"`
+	Value string `json:"value"`
+}
+
+// parseTaskArguments turns `NAME=VALUE` entries from the --argument flag into task argument values,
+// in the order they were given. The name is trimmed of spaces. The value is everything after the
+// first `=`, sent verbatim to the API: it may contain `=`, commas or spaces. A name given twice is
+// an error rather than a silent overwrite.
+//
+// The CLI does not interpret the value; it is sent to the API verbatim. An empty value is passed
+// through as an empty string (the argument's defaultValue is not applied on invoke). Error messages
+// below name the offending argument by position, not by content, so a value that holds a secret is
+// not echoed to the terminal.
+func parseTaskArguments(entries []string) ([]taskArgumentValue, error) {
+	values := []taskArgumentValue{}
+	seen := map[string]bool{}
+	for i, entry := range entries {
+		name, value, found := strings.Cut(entry, "=")
+		name = strings.TrimSpace(name)
+		if !found || name == "" {
+			return nil, fmt.Errorf("malformed --argument #%d: expected NAME=VALUE", i+1)
+		}
+		if seen[name] {
+			return nil, fmt.Errorf("task argument %q is given more than once", name)
+		}
+		seen[name] = true
+		values = append(values, taskArgumentValue{Name: name, Value: value})
+	}
+	return values, nil
+}
+
 // getEnvVarType determines if the user intends to manipulate an api env var
 // for an organization, project, or environment.
 func getEnvVarType(org string, project string, env string) (string, error) {

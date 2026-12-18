@@ -9,6 +9,12 @@ The following are supported methods to use
 Direct:
  lagoon run invoke -p example -e main -N "advanced task name"
 
+With arguments (repeat --argument for each one):
+ lagoon run invoke -p example -e main -N "advanced task name" --argument NAME=VALUE --argument OTHER=VALUE
+
+Argument values appear in your shell history and in --debug output, so avoid passing
+secrets this way.
+
 
 ```
 lagoon run invoke [flags]
@@ -17,8 +23,9 @@ lagoon run invoke [flags]
 ### Options
 
 ```
-  -h, --help          help for invoke
-  -N, --name string   Name of the task that will be invoked
+      --argument stringArray   Argument to pass to the task, as NAME=VALUE (repeat the flag for each argument)
+  -h, --help                   help for invoke
+  -N, --name string            Name of the task that will be invoked
 ```
 
 ### Options inherited from parent commands
